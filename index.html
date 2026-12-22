@@ -667,6 +667,29 @@ function kwRegex(list){
 const THEME_RX = THEMES.map(t => ({k:t.k, rx:kwRegex(t.kw)}));
 const POS_RX = kwRegex(POS), NEG_RX = kwRegex(NEG);
 const norm = s => String(s || '').replace(/İ/g, 'i').toLowerCase().replace(/̇/g, '');
+/* yöneticinin panelden eklediği konular (settings.customThemes) */
+const BUILTIN_N = THEMES.length, BUILTIN_KW = THEMES.map(t => t.kw.slice()), BUILTIN_KEYS = new Set(THEMES.map(t => t.k));
+let CUSTOM_SIG = null;
+const cleanKw = k => norm(k).replace(/\s+/g, ' ').trim();
+function applyCustomThemes(){
+  const list = (typeof S !== 'undefined' && S && S.settings && Array.isArray(S.settings.customThemes) ? S.settings.customThemes : [])
+    .filter(c => c && c.k && !BUILTIN_KEYS.has(c.k) && c.label && Array.isArray(c.kw) && c.kw.length);
+  const sig = JSON.stringify(list);
+  if (sig === CUSTOM_SIG) return false;
+  CUSTOM_SIG = sig;
+  THEMES.length = BUILTIN_N;
+  const claimed = new Set(list.filter(c => c.exclusive !== false).flatMap(c => c.kw.map(cleanKw)));
+  THEMES.forEach((t, i) => { t.kw = BUILTIN_KW[i].filter(k => !claimed.has(cleanKw(k))); });
+  for (const c of list){
+    const l = c.loc || {}, base = c.label.toLocaleLowerCase('tr');
+    THEMES.push({k:c.k, label:c.label, custom:true, kw:c.kw.map(cleanKw).filter(Boolean), loc:{tr:l.tr || base, en:l.en || base, de:l.de || l.en || base, ru:l.ru || l.en || base, nl:l.nl || l.en || base}});
+  }
+  for (const k of Object.keys(THEME)) delete THEME[k];
+  THEMES.forEach(t => { THEME[t.k] = t; });
+  THEME_RX.length = 0;
+  THEMES.forEach(t => { if (t.kw.length) THEME_RX.push({k:t.k, rx:kwRegex(t.kw)}); });
+  return true;
+}
 
 function polarityOf(sentence){
   let s = sentence, score = 0;
@@ -865,6 +888,7 @@ function loadLocalUnused(){
 function applyData(d){
   S = {hotels:d.hotels || [], reviews:[], settings:{...DEFAULT_SETTINGS, ...(d.settings || {})}, ai:d.ai || {}, savedAt:d.savedAt || 0, platforms:d.platforms || []};
   syncPlatforms();
+  applyCustomThemes();
   S.reviews = (d.reviews || []).map(analyze);
   if (!S.hotels.some(h => h.own) && S.hotels[0]) S.hotels[0].own = true;
   if (!S.hotels.length) S.hotels = [{id:uid(), name:'Noxinn Deluxe Hotel', own:true}];
@@ -2272,7 +2296,7 @@ const ACTION_TR = {yorum_silindi:'Yorum silindi', konu_degisti:'Konu değiştiri
   otel_adi_degisti:'Otel adı değişti', kendi_otel_degisti:'Kendi otel değişti', yetki_degisti:'Yetki değişti', kullanici_olusturuldu:'Kullanıcı oluşturuldu', kullanici_silindi:'Kullanıcı silindi',
   sifre_belirlendi:'Şifre belirlendi', atandi:'Şikâyet atandı', yeniden_atandi:'Başka departmana aktarıldı', durum_degisti:'Durum değişti', atama_kaldirildi:'Atama kaldırıldı',
   gerekli_degil:'Gerekli değil', qr_sikayet:'QR şikâyeti geldi', departman_eslesmesi:'Departman eşleşmesi değişti', yorum_yuklendi:'Yorum yüklendi', yedek_yuklendi:'Yedek geri yüklendi',
-  veriler_silindi:'Tüm veriler silindi', yorum_geri_yuklendi:'Silinen yorum geri yüklendi', ic_kayit_eklendi:'İç geri bildirim girildi', ic_kayit_duzenlendi:'İç geri bildirim düzenlendi', departman_eklendi:'Departman eklendi', departman_silindi:'Departman kaldırıldı', departman_adi_degisti:'Departman adı değişti'};
+  veriler_silindi:'Tüm veriler silindi', yorum_geri_yuklendi:'Silinen yorum geri yüklendi', ic_kayit_eklendi:'İç geri bildirim girildi', ic_kayit_duzenlendi:'İç geri bildirim düzenlendi', departman_eklendi:'Departman eklendi', departman_silindi:'Departman kaldırıldı', departman_adi_degisti:'Departman adı değişti', konu_eklendi:'Konu eklendi', konu_duzenlendi:'Konu düzenlendi', konu_silindi:'Konu silindi'};
 const trWords = s => String(s || '').replace(/\b(assigned|in_progress|resolved|dismissed)\b/g, m => TASK_STATUS[m]).replace(/\b(pending|admin|editor|manager)\b/g, m => ROLE_LABEL[m]);
 const AUDIT = {rows:null, loading:false, more:true, user:'', action:''};
 async function loadAudit(append){
@@ -2405,6 +2429,7 @@ function vData(){
     <div class="map-grid">${THEMES.map(t => `<label class="field" for="dm-${t.k}"><span>${esc(t.label)}</span><select id="dm-${t.k}" data-deptmap="${t.k}"${isAdmin() ? '' : ' disabled'}>${deptList().map(d => `<option${d === deptOf(t.k) ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></label>`).join('')}</div>
     ${isAdmin() ? '<div style="margin-top:10px"><button type="button" class="btn sm ghost" data-act="dept-reset">Varsayılana dön</button></div>' : ''}
   </div>
+  ${customThemesCardHtml()}
   <div class="card" style="display:flex;flex-direction:column;gap:8px">
     <h2>Claude bağlantısı</h2>
     ${AI_OK ? '<p class="small" style="margin:0"><span class="pill good">Bağlı</span> Derin analiz, departman özetleri, yanıt taslakları ve metinden yorum ayıklama herkes için açık. API anahtarı sunucuda duruyor, kullanıcıların tarayıcısına gitmiyor.</p>'
@@ -3191,6 +3216,7 @@ async function loadCloud(){
   S = {hotels:hotels.map(x => ({id:x.id, name:x.name, own:x.own, ...(x.demo ? {demo:true} : {})})), platforms:platforms.map(x => ({k:x.k, label:x.label, scale:+x.scale})),
     settings:{...DEFAULT_SETTINGS, ...((st && st.data) || {})}, ai:Object.fromEntries(ai.map(x => [x.key, x.data])), reviews:[], savedAt:0};
   syncPlatforms();
+  applyCustomThemes();
   S.reviews = reviews.map(rowToReview);
   SNAP.hotels = new Map(hotels.map(x => [x.id, stableStr({id:x.id, name:x.name, own:!!x.own, demo:!!x.demo})]));
   SNAP.platforms = new Map(platforms.map(x => [x.k, stableStr({k:x.k, label:x.label, scale:+x.scale})]));
@@ -3232,6 +3258,7 @@ function subscribe(){
       const d = (pl.new && pl.new.data) || {};
       const before = stableStr(S.settings.deptMap || {});
       S.settings = {...DEFAULT_SETTINGS, ...d}; SNAP.settings = stableStr(d);
+      if (applyCustomThemes()) S.reviews.forEach(analyze);
       if (before !== stableStr(S.settings.deptMap || {}) && canWrite()) save();
       rerenderSoon();
     })
@@ -4190,6 +4217,90 @@ document.addEventListener('submit', e => {
   if (e.target.id !== 'deptAdd') return;
   e.preventDefault(); if (!isAdmin()) return;
   deptAdd($('#deptNew').value);
+});
+
+
+/* ============ özel konular ============ */
+const TECH_PRESET = {label:'Teknik arıza', loc:{tr:'teknik sorunlar', en:'the technical issues', de:'die technischen Probleme', ru:'технические неполадки', nl:'de technische problemen'},
+  kw:['klima','arıza','arızalı','bozuk','bozul','çalışmıyor','çalışmıyordu','çalışmadı','sıcak su','su gelm','su akıt','sızıntı','sızdır','tıkan','elektrik','priz','ampul','asansör','kumanda','televizyon','tv$','kasa$','kapı kartı','buzdolab','duş','gider',
+    'air con','aircon','air-con','a/c','broken','not working','didn\'t work','did not work','out of order','hot water','leak','blocked','clogged','power cut','socket','light bulb','elevator','lift$','lifts','remote','safe$','door lock','key card','fridge','shower',
+    'klimaanlage','kaputt','defekt','funktioniert nicht','ging nicht','warmwasser','warmes wasser','undicht','verstopft','stromausfall','steckdose','aufzug','fernbedienung','türschloss','kühlschrank','dusche',
+    'кондиционер','сломан','не работал','не работает','горячей воды','горячая вода','протек','засор','электричеств','розетк','лифт','пульт','сейф','холодильник','душ',
+    'airco','werkte niet','warm water','lekkage','verstopt','koelkast','douche']};
+const customThemes = () => Array.isArray(S.settings.customThemes) ? S.settings.customThemes : [];
+const parseKw = txt => [...new Set(String(txt || '').split(/[,;\n]+/).map(cleanKw).filter(k => k.replace(/\$$/, '').length >= 2))];
+function kwMatches(kw){
+  if (!kw.length) return {n:0, sample:[]};
+  const rx = kwRegex(kw), sample = []; let n = 0;
+  for (const r of S.reviews){ const t = norm((r.title ? r.title + '. ' : '') + (r.text || '')); rx.lastIndex = 0; if (rx.test(t)){ n++; if (sample.length < 3) sample.push(r); } }
+  return {n, sample};
+}
+function customThemesCardHtml(){
+  const L = customThemes(), admin = isAdmin();
+  if (!admin && !L.length) return '';
+  return `<div class="card" id="ctCard">
+    <div class="card-h"><h2>Özel konular</h2>${admin ? `<div class="form-row">${L.some(c => c.label === TECH_PRESET.label) ? '' : '<button type="button" class="btn sm" data-ctpreset="tech">+ Hazır: Teknik arıza</button>'}<button type="button" class="btn sm primary" data-ctedit="">+ Yeni konu</button></div>` : ''}</div>
+    <p class="muted small" style="margin:0 0 10px">Yorumlarda ve iç geri bildirimlerde aranacak kendi konularınız. Bir cümlede konunun kelimelerinden biri geçerse yorum bu konuya ve bağlı olduğu departmana düşer; olumlu mu olumsuz mu olduğu otomatik anlaşılır. Kelimenin başını yazmanız yeterli: “bozul” yazarsanız bozuldu, bozulmuş da bulunur.</p>
+    ${L.length ? `<div class="tbl-wrap"><table><thead><tr><th>Konu</th><th>Departman</th><th>Anahtar kelimeler</th><th class="r">Geçtiği yorum</th>${admin ? '<th></th>' : ''}</tr></thead><tbody>
+      ${L.map(c => `<tr><td><strong>${esc(c.label)}</strong></td><td>${esc(deptOf(c.k))}</td><td class="small">${esc(c.kw.slice(0, 8).join(', '))}${c.kw.length > 8 ? ` <span class="muted">+${c.kw.length - 8} kelime</span>` : ''}</td>
+        <td class="r num">${S.reviews.filter(r => r.a && r.a.themes[c.k] !== undefined).length}</td>
+        ${admin ? `<td class="r" style="white-space:nowrap"><button type="button" class="btn sm" data-ctedit="${c.k}">Düzenle</button> <button type="button" class="btn sm danger" data-ctdel="${c.k}">Sil</button></td>` : ''}</tr>`).join('')}
+    </tbody></table></div>` : '<p class="small" style="margin:0">Henüz özel konu yok. “Hazır: Teknik arıza” klima, sıcak su, asansör, elektrik gibi arızaları beş dilde tanır; isterseniz kelimelerini düzenleyebilirsiniz.</p>'}
+  </div>`;
+}
+function ctEditModal(k, preset){
+  const c = k ? customThemes().find(x => x.k === k) : (preset || null);
+  const curDept = k ? deptOf(k) : (deptList().find(d => /teknik/i.test(d)) || deptList()[0]);
+  const l = (c && c.loc) || {};
+  openModal(`<h2 id="modalTitle">${k ? 'Konuyu düzenle' : 'Yeni konu'}</h2>
+    <div class="form-row"><label class="field" for="ctLabel" style="flex:1"><span>Konu adı</span><input type="text" id="ctLabel" maxlength="40" value="${esc(c ? c.label : '')}" placeholder="Örn. Teknik arıza"></label>
+      <label class="field" for="ctDept"><span>Gideceği departman</span><select id="ctDept">${deptList().map(d => `<option${d === curDept ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></label></div>
+    <label class="field" for="ctKw"><span>Anahtar kelimeler (virgülle ya da alt alta)</span><textarea id="ctKw" rows="6" placeholder="klima, arıza, bozuk, sıcak su, air con, broken, kaputt, кондиционер">${esc(c ? c.kw.join(', ') : '')}</textarea></label>
+    <p class="muted small" style="margin:0">Her dilde misafirlerin kullandığı kelimeleri ekleyin. Kelimenin başı yeterlidir. Sadece tam kelime aranacaksa sonuna $ koyun (ör. “tv$” televizyonu bulur ama “tvitter”ı bulmaz).</p>
+    <label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="ctExcl"${!c || c.exclusive !== false ? ' checked' : ''} style="margin-top:3px"><span>Bu kelimeler hazır konulardan çıkarılsın. Örneğin “klima” şu an <strong>Oda</strong> konusunda; işaretliyse klima şikâyetleri sadece bu konuya gider, Kat Hizmetleri’ne gitmez.</span></label>
+    <details class="small"><summary>Yanıt şablonlarında görünecek adı (isteğe bağlı)</summary>
+      <div class="map-grid" style="margin-top:8px">${[['tr', 'Türkçe'], ['en', 'İngilizce'], ['de', 'Almanca'], ['ru', 'Rusça']].map(([lg, n]) => `<label class="field" for="ctLoc-${lg}"><span>${n}</span><input type="text" id="ctLoc-${lg}" maxlength="60" value="${esc(l[lg] || '')}"></label>`).join('')}</div>
+      <p class="muted" style="margin:6px 0 0">Ör. “{olumsuz} için özür dileriz” cümlesinde bu ad kullanılır. Boş bırakılırsa konu adı kullanılır.</p></details>
+    <div class="draft"><div class="small"><strong>Deneme</strong> <span class="muted" id="ctInfo"></span></div><div id="ctSample" class="small"></div></div>
+    <div class="form-row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-close>Vazgeç</button><button type="button" class="btn primary" id="ctSave">Kaydet</button></div>`);
+  const pv = () => {
+    const kw = parseKw($('#ctKw').value), m = kwMatches(kw);
+    $('#ctInfo').textContent = kw.length ? `· ${kw.length} kelime, yüklü ${S.reviews.length} kayıttan ${m.n} tanesinde geçiyor` : '· kelime girin';
+    $('#ctSample').innerHTML = m.sample.map(r => `<div style="margin-top:4px">• ${esc(platLabel(r.platform))} · ${fmtDate(r.date)}: ${esc(snip(r, 140))}</div>`).join('');
+  };
+  let tmr; $('#ctKw').addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(pv, 250); }); pv();
+  $('#ctSave').addEventListener('click', () => {
+    const label = $('#ctLabel').value.replace(/\s+/g, ' ').trim(), kw = parseKw($('#ctKw').value);
+    if (!label){ toast('Konu adı gerekli.'); return; }
+    if (!kw.length){ toast('En az bir anahtar kelime girin.'); return; }
+    if (THEMES.some(t => t.k !== k && norm(t.label) === norm(label))){ toast('Bu adla bir konu zaten var.'); return; }
+    const loc = {}; ['tr', 'en', 'de', 'ru'].forEach(lg => { const v = $('#ctLoc-' + lg).value.trim(); if (v) loc[lg] = v; });
+    const rec = {k:k || 'c_' + uid(), label, kw, exclusive:$('#ctExcl').checked, loc};
+    const L = customThemes().slice(); const i = L.findIndex(x => x.k === rec.k); if (i >= 0) L[i] = rec; else L.push(rec);
+    S.settings.customThemes = L;
+    S.settings.deptMap = {...(S.settings.deptMap || {}), [rec.k]:$('#ctDept').value};
+    applyCustomThemes(); S.reviews.forEach(analyze);
+    save(); logAction(k ? 'konu_duzenlendi' : 'konu_eklendi', `${label} → ${$('#ctDept').value}`);
+    closeModal(); render();
+    const n = S.reviews.filter(r => r.a.themes[rec.k] !== undefined).length;
+    toast(`${label} kaydedildi. ${n} kayıt bu konuya düştü${n ? '; departman raporlarında ve şikâyet atamada görünür' : ''}.`);
+  });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !CLOUD_LOADED || !isAdmin()) return;
+  if (b.dataset.ctedit !== undefined) ctEditModal(b.dataset.ctedit);
+  else if (b.dataset.ctpreset) ctEditModal('', TECH_PRESET);
+  else if (b.dataset.ctdel){
+    const c = customThemes().find(x => x.k === b.dataset.ctdel); if (!c) return;
+    openModal(`<h2 id="modalTitle">“${esc(c.label)}” konusu silinsin mi?</h2><p style="margin:0">Yorumlar silinmez; sadece bu konu analizlerden ve departman raporlarından çıkar. Bu konunun kelimeleri hazır konulara geri döner. Şikâyet takibindeki atamalar olduğu gibi kalır.</p>
+      <div class="form-row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-close>Vazgeç</button><button type="button" class="btn danger" id="ctDelGo">Sil</button></div>`);
+    $('#ctDelGo').addEventListener('click', () => {
+      S.settings.customThemes = customThemes().filter(x => x.k !== c.k);
+      const m = {...(S.settings.deptMap || {})}; delete m[c.k]; S.settings.deptMap = m;
+      if (Array.isArray(S.settings.surveyQ)) S.settings.surveyQ = S.settings.surveyQ.filter(k => k !== c.k);
+      applyCustomThemes(); S.reviews.forEach(analyze); save(); logAction('konu_silindi', c.label); closeModal(); render(); toast('Konu silindi.');
+    });
+  }
 });
 
 /* ============ olaylar ============ */
