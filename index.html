@@ -6,38 +6,56 @@
 <title>İtibar Pusulası</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Source+Sans+3:wght@400;500;600&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 /* Plan: deniz mavisi vurgu, serin kum nötrleri; sol menü + üst filtre çubuğu, kart tabanlı analiz panelleri */
+/* Plan: kullanıcının seçtiği tema rengi (--accent-base) her şeyi renklendirir; yumuşak kartlar, gruplu ve simgeli menü */
 :root{
-  --bg:#f3f5f6;
+  --accent-base:#0b7684;
+  --accent:var(--accent-base);
+  --on-accent:var(--on-accent-light, #ffffff);
+  --neutral:#f4f6f8;
+  --bg:color-mix(in srgb, var(--accent-base) 5%, var(--neutral));
   --surface:#ffffff;
-  --ink:#13222e;
-  --muted:#5b6a75;
-  --line:#dde3e7;
-  --accent:#0b7684;
-  --accent-soft:#dcedef;
+  --ink:#16222d;
+  --muted:#5f6d78;
+  --line:color-mix(in srgb, var(--accent-base) 9%, #e2e6ea);
+  --accent-soft:color-mix(in srgb, var(--accent-base) 12%, #ffffff);
   --good:#2c8549;
   --warn:#b0741a;
   --crit:#c0402b;
-  --f-display:'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
-  --f-body:'Instrument Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --radius:16px;
+  --shadow:0 1px 2px rgb(20 30 40 / .04), 0 6px 18px -6px rgb(20 30 40 / .08);
+  --f-display:'Outfit', 'Segoe UI', system-ui, sans-serif;
+  --f-body:'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --bg:#0e171e; --surface:#15212a; --ink:#e4ecf0; --muted:#93a3ad; --line:#25343e;
-    --accent:#3db2be; --accent-soft:#12363d; --good:#5cc07b; --warn:#e2a64a; --crit:#ee7560;
+    --neutral:#0f151b; --surface:#161f27; --ink:#e7eef3; --muted:#9aa8b3;
+    --bg:color-mix(in srgb, var(--accent-base) 6%, var(--neutral));
+    --line:color-mix(in srgb, var(--accent-base) 14%, #27323c);
+    --accent:color-mix(in srgb, var(--accent-base) 70%, #ffffff);
+    --accent-soft:color-mix(in srgb, var(--accent-base) 26%, #161f27);
+    --on-accent:#0f151b;
+    --good:#5cc07b; --warn:#e2a64a; --crit:#ee7560;
+    --shadow:0 1px 2px rgb(0 0 0 / .3);
     color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --bg:#0e171e; --surface:#15212a; --ink:#e4ecf0; --muted:#93a3ad; --line:#25343e;
-  --accent:#3db2be; --accent-soft:#12363d; --good:#5cc07b; --warn:#e2a64a; --crit:#ee7560;
+  --neutral:#0f151b; --surface:#161f27; --ink:#e7eef3; --muted:#9aa8b3;
+  --bg:color-mix(in srgb, var(--accent-base) 6%, var(--neutral));
+  --line:color-mix(in srgb, var(--accent-base) 14%, #27323c);
+  --accent:color-mix(in srgb, var(--accent-base) 70%, #ffffff);
+  --accent-soft:color-mix(in srgb, var(--accent-base) 26%, #161f27);
+  --on-accent:#0f151b;
+  --good:#5cc07b; --warn:#e2a64a; --crit:#ee7560;
+  --shadow:0 1px 2px rgb(0 0 0 / .3);
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -63,7 +81,7 @@ a{color:var(--accent)}
 #tabs{display:flex;flex-direction:column;gap:2px}
 #tabs button{all:unset;cursor:pointer;padding:9px 10px;border-radius:8px;color:var(--muted);font-weight:500;display:flex;justify-content:space-between;align-items:center;gap:8px}
 #tabs button:hover{background:var(--bg);color:var(--ink)}
-#tabs button[hidden]{display:none}
+#tabs button[hidden],#tabs .navh[hidden]{display:none}
 #tabs button.active{background:var(--accent-soft);color:var(--ink)}
 #tabs button:focus-visible{outline:2px solid var(--accent)}
 .badge{background:var(--crit);color:#fff;border-radius:99px;font-size:11px;font-weight:600;padding:1px 7px;min-width:20px;text-align:center}
@@ -215,7 +233,7 @@ code{font-size:13px;background:var(--bg);padding:1px 5px;border-radius:4px}
 .seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
 .seg button{all:unset;cursor:pointer;padding:6px 11px;font-size:14px;font-variant-numeric:tabular-nums;border-right:1px solid var(--line);min-width:18px;text-align:center}
 .seg button:last-child{border-right:0}
-.seg button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
 .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .qgrid{display:grid;grid-template-columns:minmax(140px,1fr) auto;gap:8px 14px;align-items:center}
 .sc{display:inline-flex;gap:4px;align-items:center;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600}
@@ -257,6 +275,68 @@ tr.click:hover td{background:color-mix(in srgb,var(--accent-soft) 45%,transparen
 .sync.saving i,.sync.pending i{background:var(--warn)} .sync.error i{background:var(--crit)}
 @media (max-width:1100px){ .kpis{grid-template-columns:repeat(3,minmax(0,1fr))} .g2,.g2e{grid-template-columns:minmax(0,1fr)} }
 .app > *, .grid > *, .kpis > *, .g2 > *, .g2e > *{min-width:0}
+/* ---- görünüm katmanı ---- */
+body{font-size:15px;letter-spacing:-.005em}
+h1{font-size:28px;letter-spacing:-.02em}
+h2{font-size:17px;letter-spacing:-.01em}
+.nav{background:var(--surface);border-right:1px solid var(--line);padding:22px 14px 16px;gap:14px}
+.brand strong{font-size:17px;letter-spacing:-.01em}
+.mark{background:conic-gradient(from 210deg,var(--accent) 0 30%,var(--accent-soft) 30% 100%);box-shadow:inset 0 0 0 5px var(--surface)}
+.navh{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);opacity:.75;padding:14px 12px 4px}
+.navh:first-child{padding-top:4px}
+#tabs{gap:1px;overflow-y:auto}
+#tabs button{padding:8px 12px;border-radius:10px;gap:10px;justify-content:flex-start;font-size:14.5px}
+#tabs button .ico{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+#tabs button .badge{margin-left:auto}
+#tabs button:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)}
+#tabs button.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+#tabs button.active .ico{opacity:1}
+.navfoot{font-size:12.5px}
+.topbar{padding:24px 0 18px}
+.filters{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px 6px 6px 12px;box-shadow:var(--shadow)}
+.filters select{border:0;background:var(--accent-soft);font-weight:500}
+.card,.kpi,.rev,.tcard,.pcard,.alert{border-radius:var(--radius);box-shadow:var(--shadow)}
+.card{padding:20px}
+.kpi{padding:16px 18px;position:relative;overflow:hidden}
+.kpi::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--accent);opacity:.55}
+.kpi .lbl{font-weight:500}
+.kpi .val{font-size:30px;letter-spacing:-.02em}
+.btn{border-radius:10px;font-weight:600;padding:8px 15px;transition:background-color .15s,border-color .15s}
+.btn.primary{color:var(--on-accent)}
+.btn.primary:hover{filter:none;background:color-mix(in srgb,var(--accent) 88%,var(--ink))}
+.btn.sm{border-radius:9px}
+select,input[type=text],input[type=number],input[type=search],input[type=email],input[type=password],input[type=date],textarea{border-radius:10px}
+th{background:color-mix(in srgb,var(--accent) 5%,var(--surface));font-size:12px;font-weight:600}
+td .hname{white-space:nowrap}
+th:first-child{border-top-left-radius:10px} th:last-child{border-top-right-radius:10px}
+tr.own td{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.pill{padding:2px 9px}
+.pchip{border-radius:12px}
+.pchip.active{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.seg button[aria-pressed="true"]{color:var(--on-accent)}
+.banner{border-radius:14px;background:var(--accent-soft)}
+.modal-card{border-radius:20px}
+.auth{background:radial-gradient(1200px 600px at 20% -10%, var(--accent-soft), transparent 60%), var(--bg)}
+.auth-card{border-radius:22px;box-shadow:0 20px 60px -20px rgb(20 30 40 / .25)}
+.sw{border-radius:12px}
+.drop{border-radius:16px;background:color-mix(in srgb,var(--accent) 3%,transparent)}
+.swatches{display:flex;flex-wrap:wrap;gap:10px}
+.swatch{all:unset;cursor:pointer;width:38px;height:38px;border-radius:12px;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .1);display:grid;place-items:center}
+.swatch[aria-pressed="true"]{box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--ink)}
+.swatch:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.fontcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:10px}
+.fontcard{all:unset;cursor:pointer;border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;background:var(--surface)}
+.fontcard strong{font-size:22px;line-height:1.1}
+.fontcard span{font-size:12px;color:var(--muted)}
+.fontcard[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.fontcard:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:760px){
+  .navh{display:none}
+  .filters{padding:10px;border-radius:14px}
+  .filters select{background:var(--accent-soft)}
+  #tabs button .ico{width:16px;height:16px}
+  h1{font-size:22px}
+}
 @media (max-width:760px){
   .app{grid-template-columns:minmax(0,1fr)}
   .nav{position:sticky;top:0;z-index:20;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px 0;gap:8px;min-width:0}
@@ -290,6 +370,7 @@ tr.click:hover td{background:color-mix(in srgb,var(--accent-soft) 45%,transparen
   .rev-filters select{width:100%;min-width:0}
   .rev-filters input[type=search]{grid-column:1 / -1;min-width:0}
   .alert{grid-template-columns:1fr;gap:6px}
+  .alert > .pill{justify-self:start}
   .alert .body{grid-column:auto}
   .hotel-row{grid-template-columns:auto 1fr auto}
   .hotel-row .num{display:none}
@@ -325,17 +406,20 @@ tr.click:hover td{background:color-mix(in srgb,var(--accent-soft) 45%,transparen
   <aside class="nav">
     <div class="brand"><span class="mark" aria-hidden="true"></span><div><strong>İtibar Pusulası</strong><small id="ownName">Noxinn Deluxe Hotel</small></div></div>
     <nav id="tabs" aria-label="Bölümler">
-      <button type="button" data-view="overview">Genel bakış</button>
-      <button type="button" data-view="compare">Rakip karşılaştırma</button>
-      <button type="button" data-view="platforms">Platformlar</button>
-      <button type="button" data-view="markets">Pazarlar</button>
-      <button type="button" data-view="themes">Temalar</button>
-      <button type="button" data-view="depts">Departmanlar</button>
-      <button type="button" data-view="tasks">Şikâyet takibi <span id="taskBadge" class="badge"></span></button>
-      <button type="button" data-view="internal">İç geri bildirim</button>
-      <button type="button" data-view="alerts">Trend ve uyarılar <span id="alertBadge" class="badge"></span></button>
-      <button type="button" data-view="reviews">Yorumlar</button>
-      <button type="button" data-view="data">Veri ve ayarlar</button>
+      <div class="navh" data-grp="analiz">Analiz</div>
+      <button type="button" data-view="overview"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span>Genel bakış</span></button>
+      <button type="button" data-view="compare"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg><span>Rakip karşılaştırma</span></button>
+      <button type="button" data-view="platforms"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg><span>Platformlar</span></button>
+      <button type="button" data-view="markets"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg><span>Pazarlar</span></button>
+      <button type="button" data-view="themes"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12l-8 8l-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.2"/></svg><span>Temalar</span></button>
+      <button type="button" data-view="alerts"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6l4 4l8-8"/><path d="M15 7h6v6"/></svg><span>Trend ve uyarılar</span> <span id="alertBadge" class="badge"></span></button>
+      <div class="navh" data-grp="operasyon">Operasyon</div>
+      <button type="button" data-view="tasks"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l2 2l4-4"/><rect x="3" y="3" width="18" height="18" rx="4"/></svg><span>Şikâyet takibi</span> <span id="taskBadge" class="badge"></span></button>
+      <button type="button" data-view="depts"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 7h6M9 11h6M9 15h3"/></svg><span>Departmanlar</span></button>
+      <button type="button" data-view="internal"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg><span>İç geri bildirim</span></button>
+      <button type="button" data-view="reviews"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.4l5.9.8l-4.3 4.1l1 5.8L12 16.4l-5.2 2.7l1-5.8L3.5 9.2l5.9-.8z"/></svg><span>Yorumlar</span></button>
+      <div class="navh" data-grp="yonetim">Yönetim</div>
+      <button type="button" data-view="data"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3a1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5a1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8a1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Veri ve ayarlar</span></button>
     </nav>
     <div class="navfoot"><div id="dataInfo"></div><div class="whoami" id="whoami"></div></div>
   </aside>
@@ -407,7 +491,12 @@ const fmt1 = v => v == null || isNaN(v) ? '—' : v.toFixed(1).replace('.', ',')
 const pct = (a, b) => b ? Math.round(a / b * 100) : null;
 const fmtDate = t => t ? new Date(t).toLocaleDateString('tr-TR', {day:'2-digit', month:'2-digit', year:'numeric'}) : '—';
 const MONTHS = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
-const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const cssProbe = document.createElement('i');
+const css = v => { if (!cssProbe.isConnected){ cssProbe.style.display = 'none'; document.body.appendChild(cssProbe); } cssProbe.style.color = `var(${v})`; const c = getComputedStyle(cssProbe).color;
+  const m = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(c);
+  if (!m) return c;
+  const [r, g, b] = [m[1], m[2], m[3]].map(x => Math.round(+x * 255));
+  return m[4] != null ? `rgba(${r}, ${g}, ${b}, ${m[4]})` : `rgb(${r}, ${g}, ${b})`; };
 const trimNum = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
 const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 
@@ -575,6 +664,60 @@ const UI = {sel:new Set(), themeEdit:'', dept:'', deptAI:{}, mkMode:'lang', plat
 let SAMPLE = null;
 const API_KEY_STORE = 'itibarPusulasi.apiKey';
 const apiKey = () => { try { return localStorage.getItem(API_KEY_STORE) || ''; } catch (e) { return ''; } };
+/* ============ görünüm ============ */
+const APPEAR_KEY = 'itibarPusulasi.gorunum';
+const FONT_PRESETS = {
+  modern:{label:'Modern', d:"'Outfit'", b:"'Plus Jakarta Sans'"},
+  yumusak:{label:'Yumuşak', d:"'Nunito'", b:"'Nunito'"},
+  klasik:{label:'Klasik', d:"'Fraunces'", b:"'Source Sans 3'"},
+  sade:{label:'Sade', d:"'Bricolage Grotesque'", b:"'Instrument Sans'"}
+};
+const COLOR_PRESETS = [['Deniz', '#0b7684'], ['Lacivert', '#2f4fb5'], ['Zümrüt', '#1f8a5b'], ['Mercan', '#d0563b'], ['Mor', '#7b4fc8'], ['Bordo', '#9b2c48'], ['Kehribar', '#b4761c'], ['Grafit', '#3d4a55']];
+const APPEAR_DEF = {color:'#0b7684', font:'modern', mode:'system'};
+function loadAppear(){ try { return {...APPEAR_DEF, ...JSON.parse(localStorage.getItem(APPEAR_KEY) || '{}')}; } catch (e) { return {...APPEAR_DEF}; } }
+function lumOf(hex){ const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return 0; const n = parseInt(m[1], 16); const c = [n >> 16, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; }
+function applyAppear(a){
+  const r = document.documentElement, f = FONT_PRESETS[a.font] || FONT_PRESETS.modern;
+  r.style.setProperty('--accent-base', a.color);
+  r.style.setProperty('--on-accent-light', lumOf(a.color) > .45 ? '#14202a' : '#ffffff');
+  r.style.setProperty('--f-display', a.font === 'klasik' ? `${f.d}, Georgia, serif` : `${f.d}, 'Segoe UI', system-ui, sans-serif`);
+  r.style.setProperty('--f-body', `${f.b}, 'Segoe UI', system-ui, -apple-system, sans-serif`);
+  if (a.mode === 'light' || a.mode === 'dark') r.setAttribute('data-theme', a.mode); else r.removeAttribute('data-theme');
+}
+let APPEAR = loadAppear();
+applyAppear(APPEAR);
+function setAppear(patch){
+  APPEAR = {...APPEAR, ...patch};
+  try { localStorage.setItem(APPEAR_KEY, JSON.stringify(APPEAR)); } catch (e) {}
+  applyAppear(APPEAR);
+  if (typeof CLOUD_LOADED !== 'undefined' && CLOUD_LOADED) render();
+  if (!$('#modal').hidden && $('#apModal')) appearModal();
+}
+function appearModal(){
+  const a = APPEAR;
+  openModal(`<div id="apModal" style="display:flex;flex-direction:column;gap:18px">
+    <div><h2 id="modalTitle">Görünüm</h2><p class="muted small" style="margin:4px 0 0">Seçimleriniz bu cihazda ve bu tarayıcıda saklanır, diğer kullanıcıları etkilemez.</p></div>
+    <div><h3 style="margin-bottom:10px">Tema rengi</h3>
+      <div class="swatches">${COLOR_PRESETS.map(([n, c]) => `<button type="button" class="swatch" data-apcolor="${c}" aria-pressed="${a.color.toLowerCase() === c}" title="${n}" aria-label="${n}" style="background:${c}"></button>`).join('')}
+        <label class="swatch" for="apCustom" title="Özel renk" style="background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);position:relative"><input type="color" id="apCustom" value="${a.color}" style="opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer" aria-label="Özel renk seç"></label>
+      </div></div>
+    <div><h3 style="margin-bottom:10px">Yazı tipi</h3>
+      <div class="fontcards">${Object.entries(FONT_PRESETS).map(([k, f]) => `<button type="button" class="fontcard" data-apfont="${k}" aria-pressed="${a.font === k}"><strong style="font-family:${f.d}, ${k === 'klasik' ? 'Georgia, serif' : 'system-ui, sans-serif'}">Aa Ğğ İş</strong><span style="font-family:${f.b}, system-ui, sans-serif">${f.label} · Puanlar ve yorumlar</span></button>`).join('')}</div></div>
+    <div><h3 style="margin-bottom:10px">Mod</h3>
+      <div class="seg" role="group">${[['light', 'Açık'], ['dark', 'Koyu'], ['system', 'Cihaza göre']].map(([k, l]) => `<button type="button" data-apmode="${k}" aria-pressed="${a.mode === k}">${l}</button>`).join('')}</div></div>
+    <div class="form-row" style="justify-content:space-between"><button type="button" class="btn ghost" data-apreset="1">Varsayılana dön</button><button type="button" class="btn primary" data-close>Tamam</button></div>
+  </div>`);
+  $('#apCustom').addEventListener('input', e => setAppear({color:e.target.value}));
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-apcolor],[data-apfont],[data-apmode],[data-apreset],[data-appear]'); if (!b) return;
+  if (b.dataset.appear){ appearModal(); return; }
+  if (b.dataset.apcolor) setAppear({color:b.dataset.apcolor});
+  else if (b.dataset.apfont) setAppear({font:b.dataset.apfont});
+  else if (b.dataset.apmode) setAppear({mode:b.dataset.apmode});
+  else if (b.dataset.apreset) setAppear({...APPEAR_DEF});
+});
+
 /* ============ bulut (Supabase) ============ */
 const CLOUD = {url:'https://edgmxtijkabmvlwzklvw.supabase.co', key:'sb_publishable_TZ1leokZPSzX16c1TYOohA_BhOsd4iF'};
 let sb = null, ME = null, AI_OK = false, CLOUD_LOADED = false;
@@ -1098,6 +1241,7 @@ function render(){
   destroyCharts();
   if (!allowedView(UI.view)) UI.view = 'tasks';
   $$('#tabs button').forEach(b => { b.hidden = !allowedView(b.dataset.view); });
+  $$('#tabs .navh').forEach(h => { let n = h.nextElementSibling, any = false; while (n && !n.classList.contains('navh')){ if (!n.hidden) any = true; n = n.nextElementSibling; } h.hidden = !any; });
   $('#btnImport').hidden = !canWrite(); $('#btnPaste').hidden = !canWrite();
   whoamiUI();
   $('#viewTitle').textContent = VIEWS[UI.view];
@@ -1941,7 +2085,7 @@ function icForm(kind, id){
         <label class="field" for="icText"><span>Misafirin yorumu (karttaki yazı)</span><textarea id="icText" rows="3" maxlength="2000">${esc(old ? old.text : '')}</textarea></label>`
       : `
         <div><div class="small" style="margin-bottom:6px"><strong>Tür</strong></div>${segHtml('sent', ['complaint', 'suggestion', 'praise'], F.sent, IC_SENT)}</div>
-        <div><div class="small" style="margin-bottom:6px"><strong>Konu</strong> <span class="muted">· en fazla 4</span></div><div class="chips" id="icTopics">${THEMES.map(th => `<button type="button" class="chipbtn" data-ictopic="${th.k}" aria-pressed="${F.topics.has(th.k)}" style="${F.topics.has(th.k) ? 'background:var(--accent);color:#fff;border-style:solid;border-color:var(--accent)' : ''}">${esc(th.label)}</button>`).join('')}</div></div>
+        <div><div class="small" style="margin-bottom:6px"><strong>Konu</strong> <span class="muted">· en fazla 4</span></div><div class="chips" id="icTopics">${THEMES.map(th => `<button type="button" class="chipbtn" data-ictopic="${th.k}" aria-pressed="${F.topics.has(th.k)}" style="${F.topics.has(th.k) ? 'background:var(--accent);color:var(--on-accent);border-style:solid;border-color:var(--accent)' : ''}">${esc(th.label)}</button>`).join('')}</div></div>
         <label class="field" for="icText"><span>Geri bildirim</span><textarea id="icText" rows="4" maxlength="2000" required>${esc(old ? old.text : '')}</textarea></label>
         <div class="map-grid">
           <label class="field" for="icContact"><span>İletişim (misafir izin verdiyse)</span><input type="text" id="icContact" maxlength="120" value="${esc(old ? old.contact || '' : '')}"></label>
@@ -1978,7 +2122,7 @@ function icForm(kind, id){
     if (b.dataset.ictopic){
       const k = b.dataset.ictopic;
       if (F.topics.has(k)) F.topics.delete(k); else if (F.topics.size < 4) F.topics.add(k);
-      const on = F.topics.has(k); b.setAttribute('aria-pressed', String(on)); b.style.cssText = on ? 'background:var(--accent);color:#fff;border-style:solid;border-color:var(--accent)' : '';
+      const on = F.topics.has(k); b.setAttribute('aria-pressed', String(on)); b.style.cssText = on ? 'background:var(--accent);color:var(--on-accent);border-style:solid;border-color:var(--accent)' : '';
       refreshAssign();
     }
   });
@@ -3031,7 +3175,8 @@ function authForm(mode = 'login', msg = '', cls = 'err'){
       ${msg ? `<p class="auth-msg ${cls}">${esc(msg)}</p>` : ''}
       <button type="submit" class="btn primary" id="aGo">${mode === 'login' ? 'Giriş yap' : mode === 'signup' ? 'Hesap oluştur' : 'Sıfırlama bağlantısı gönder'}</button>
     </form>
-    <p class="muted small" style="margin:0">Hesabınızı yöneticiniz oluşturur. Şifrenizi unuttuysanız yöneticinizden yeni şifre isteyin.</p>`);
+    <p class="muted small" style="margin:0">Hesabınızı yöneticiniz oluşturur. Şifrenizi unuttuysanız yöneticinizden yeni şifre isteyin.</p>
+    <button type="button" class="linkbtn" data-appear="1" style="align-self:flex-start">Görünümü değiştir</button>`);
   $$('[data-amode]').forEach(b => b.addEventListener('click', () => authForm(b.dataset.amode)));
   $('#authForm').addEventListener('submit', async e => {
     e.preventDefault();
@@ -3087,7 +3232,7 @@ async function afterLogin(user){
 }
 function whoamiUI(){
   const el = $('#whoami'); if (!el || !ME) return;
-  el.innerHTML = `<span style="color:var(--ink);font-weight:500">${esc(ME.full_name || ME.email)}</span><span>${esc(ROLE_LABEL[ME.role] || ME.role)}${ME.role === 'manager' && ME.dept ? ' · ' + esc(ME.dept) : ''}</span><span style="display:flex;gap:12px"><button type="button" class="linkbtn" id="btnPw">Şifremi değiştir</button><button type="button" class="linkbtn" id="btnLogout">Çıkış yap</button></span>`;
+  el.innerHTML = `<span style="color:var(--ink);font-weight:500">${esc(ME.full_name || ME.email)}</span><span>${esc(ROLE_LABEL[ME.role] || ME.role)}${ME.role === 'manager' && ME.dept ? ' · ' + esc(ME.dept) : ''}</span><span style="display:flex;gap:12px;flex-wrap:wrap"><button type="button" class="linkbtn" data-appear="1">Görünüm</button><button type="button" class="linkbtn" id="btnPw">Şifremi değiştir</button><button type="button" class="linkbtn" id="btnLogout">Çıkış yap</button></span>`;
   $('#btnLogout').addEventListener('click', ACTIONS.logout);
   $('#btnPw').addEventListener('click', () => passwordModal({title:'Şifremi değiştir', onSave: async pw => { const {error} = await sb.auth.updateUser({password:pw}); if (error) throw error; toast('Şifreniz değiştirildi.'); }}));
 }
