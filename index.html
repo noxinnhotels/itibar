@@ -1569,7 +1569,7 @@ function vPlatforms(){
 
 /* ============ departman raporları ============ */
 const deptOf = k => (S.settings.deptMap && S.settings.deptMap[k]) || DEFAULT_DEPT[k] || 'Diğer';
-const deptList = () => [...new Set(THEMES.map(t => deptOf(t.k)))];
+const deptList = () => [...new Set([...(Array.isArray(S.settings.depts) ? S.settings.depts : []), ...THEMES.map(t => deptOf(t.k))])];
 function deptStats(revs){
   const d = {};
   for (const dn of deptList()) d[dn] = {name:dn, n:0, pos:0, neg:0, neu:0, themes:{}};
@@ -2269,7 +2269,7 @@ const ACTION_TR = {yorum_silindi:'Yorum silindi', konu_degisti:'Konu değiştiri
   otel_adi_degisti:'Otel adı değişti', kendi_otel_degisti:'Kendi otel değişti', yetki_degisti:'Yetki değişti', kullanici_olusturuldu:'Kullanıcı oluşturuldu', kullanici_silindi:'Kullanıcı silindi',
   sifre_belirlendi:'Şifre belirlendi', atandi:'Şikâyet atandı', yeniden_atandi:'Başka departmana aktarıldı', durum_degisti:'Durum değişti', atama_kaldirildi:'Atama kaldırıldı',
   gerekli_degil:'Gerekli değil', qr_sikayet:'QR şikâyeti geldi', departman_eslesmesi:'Departman eşleşmesi değişti', yorum_yuklendi:'Yorum yüklendi', yedek_yuklendi:'Yedek geri yüklendi',
-  veriler_silindi:'Tüm veriler silindi', yorum_geri_yuklendi:'Silinen yorum geri yüklendi', ic_kayit_eklendi:'İç geri bildirim girildi', ic_kayit_duzenlendi:'İç geri bildirim düzenlendi'};
+  veriler_silindi:'Tüm veriler silindi', yorum_geri_yuklendi:'Silinen yorum geri yüklendi', ic_kayit_eklendi:'İç geri bildirim girildi', ic_kayit_duzenlendi:'İç geri bildirim düzenlendi', departman_eklendi:'Departman eklendi', departman_silindi:'Departman kaldırıldı', departman_adi_degisti:'Departman adı değişti'};
 const trWords = s => String(s || '').replace(/\b(assigned|in_progress|resolved|dismissed)\b/g, m => TASK_STATUS[m]).replace(/\b(pending|admin|editor|manager)\b/g, m => ROLE_LABEL[m]);
 const AUDIT = {rows:null, loading:false, more:true, user:'', action:''};
 async function loadAudit(append){
@@ -2395,12 +2395,12 @@ function vData(){
       <button type="button" class="btn" data-act="add-plat">Platform ekle</button>
     </div>
   </div>
+  ${deptCardHtml()}
   <div class="card">
-    <h2 style="margin-bottom:6px">Temalar ve departmanlar</h2>
-    <p class="muted small" style="margin:0 0 12px">Departman raporlarında her temanın hangi departmana gideceği. Yeni bir departman adı yazarsanız listeye eklenir.</p>
-    <datalist id="deptNames">${deptList().map(d => `<option value="${esc(d)}"></option>`).join('')}</datalist>
-    <div class="map-grid">${THEMES.map(t => `<label class="field" for="dm-${t.k}"><span>${esc(t.label)}</span><input type="text" id="dm-${t.k}" list="deptNames" data-deptmap="${t.k}" value="${esc(deptOf(t.k))}"></label>`).join('')}</div>
-    <div style="margin-top:10px"><button type="button" class="btn sm ghost" data-act="dept-reset">Varsayılana dön</button></div>
+    <h2 style="margin-bottom:6px">Konular hangi departmana gider?</h2>
+    <p class="muted small" style="margin:0 0 12px">Yorumlarda geçen her konunun hangi departmanın raporuna ve müdürüne gideceği. Yeni bir departman eklediyseniz ilgili konuları buradan ona bağlayın.</p>
+    <div class="map-grid">${THEMES.map(t => `<label class="field" for="dm-${t.k}"><span>${esc(t.label)}</span><select id="dm-${t.k}" data-deptmap="${t.k}"${isAdmin() ? '' : ' disabled'}>${deptList().map(d => `<option${d === deptOf(t.k) ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></label>`).join('')}</div>
+    ${isAdmin() ? '<div style="margin-top:10px"><button type="button" class="btn sm ghost" data-act="dept-reset">Varsayılana dön</button></div>' : ''}
   </div>
   <div class="card" style="display:flex;flex-direction:column;gap:8px">
     <h2>Claude bağlantısı</h2>
@@ -3489,7 +3489,7 @@ async function savePushSub(sub){
   const {error} = await sb.rpc('save_push_subscription', {p_endpoint:j.endpoint, p_p256dh:j.keys.p256dh, p_auth:j.keys.auth, p_ua:navigator.userAgent.slice(0, 200)});
   if (error) throw error;
 }
-const pushWhat = () => isManager() ? 'Departmanınıza yeni bir şikâyet atandığında' : 'Atadığınız bir şikâyet ilgili departman tarafından çözüldüğünde';
+const pushWhat = () => isManager() ? 'Departmanınıza yeni bir şikâyet atandığında' : 'Yeni düşük puanlı yorum ya da olumsuz iç geri bildirim girildiğinde ve atadığınız bir şikâyet çözüldüğünde';
 async function enablePush(){
   if (PUSH.busy) return;
   if (!PUSH.supported || !PUSH.reg){
@@ -4054,6 +4054,97 @@ AFTER.report = function(){
     {label:'Rakip ortalaması', data:compD, borderColor:css('--muted'), backgroundColor:css('--muted'), borderWidth:1.5, borderDash:[5, 4], pointRadius:0, tension:.3, spanGaps:true}]}, options:o});
 };
 
+
+/* ============ departman yönetimi ============ */
+function deptUsage(d){
+  const themes = THEMES.filter(t => deptOf(t.k) === d);
+  const tasks = [...TASKS.values()].filter(t => t.dept === d);
+  const mgrs = (USERS || []).filter(u => u.role === 'manager' && u.dept === d);
+  return {themes, tasks, open:tasks.filter(isOpenTask).length, mgrs};
+}
+function deptCardHtml(){
+  const admin = isAdmin();
+  return `<div class="card" id="deptCard">
+    <div class="card-h"><h2>Departmanlar</h2><span class="muted small">${deptList().length} departman</span></div>
+    <p class="muted small" style="margin:0 0 10px">Şikâyetlerin atandığı, müdürlerin bağlı olduğu ve raporların ayrıldığı departmanlar. ${admin ? 'Kaldırdığınız departmanın konuları, şikâyetleri ve müdürleri seçtiğiniz başka bir departmana aktarılır; hiçbir kayıt silinmez.' : 'Departmanları yönetici ekleyip kaldırabilir.'}</p>
+    <div class="tbl-wrap"><table><thead><tr><th>Departman</th><th>Bağlı konular</th><th class="r">Müdür</th><th class="r">Açık şikâyet</th>${admin ? '<th></th>' : ''}</tr></thead><tbody>
+    ${deptList().map(d => { const u = deptUsage(d); return `<tr><td><strong>${esc(d)}</strong></td>
+      <td>${u.themes.length ? `<div class="chips">${u.themes.map(t => `<span class="pill neu">${esc(t.label)}</span>`).join('')}</div>` : '<span class="muted small">konu bağlı değil</span>'}</td>
+      <td class="r small">${USERS ? (u.mgrs.map(m => esc(m.full_name || m.email)).join(', ') || '—') : (admin ? '…' : '—')}</td><td class="r num">${u.open}</td>
+      ${admin ? `<td class="r" style="white-space:nowrap"><button type="button" class="btn sm" data-dren="${esc(d)}">Adını değiştir</button> <button type="button" class="btn sm danger" data-ddel="${esc(d)}">Kaldır</button></td>` : ''}</tr>`; }).join('')}
+    </tbody></table></div>
+    ${admin ? `<form class="form-row" id="deptAdd" style="margin-top:12px"><input type="text" id="deptNew" maxlength="40" placeholder="Yeni departman adı (ör. Teknik Servis)" aria-label="Yeni departman adı" style="flex:1;min-width:200px"><button type="submit" class="btn primary">Departman ekle</button></form>` : ''}
+  </div>`;
+}
+const deptExists = n => deptList().some(d => norm(d) === norm(n));
+function deptAdd(name){
+  name = name.replace(/\s+/g, ' ').trim();
+  if (!name) return;
+  if (deptExists(name)){ toast('Bu departman zaten var.'); return; }
+  S.settings.depts = [...deptList(), name];
+  save(); logAction('departman_eklendi', name); render();
+  toast(`${name} eklendi. Konuları aşağıdan bu departmana bağlayabilir, müdürünü Kullanıcılar bölümünden atayabilirsiniz.`);
+}
+async function deptMove(from, to, mode, empty){
+  // sunucu kayıtları önce: şikâyetler ve müdürler
+  const r1 = await sb.from('review_tasks').update({dept:to}).eq('dept', from); if (r1.error) throw r1.error;
+  const r2 = await sb.from('profiles').update({dept:to}).eq('role', 'manager').eq('dept', from); if (r2.error) throw r2.error;
+  for (const t of TASKS.values()) if (t.dept === from) t.dept = to;
+  (USERS || []).forEach(u => { if (u.role === 'manager' && u.dept === from) u.dept = to; });
+  const list = deptList();
+  const map = {...(S.settings.deptMap || {})};
+  for (const t of THEMES) if (deptOf(t.k) === from) map[t.k] = to;
+  S.settings.deptMap = map;
+  S.settings.depts = mode === 'rename' ? list.map(d => d === from ? to : d) : list.filter(d => d !== from);
+  if (UI.tdept === from) UI.tdept = to;
+  if (UI.dept === from) UI.dept = to;
+  save();
+  logAction(mode === 'rename' ? 'departman_adi_degisti' : 'departman_silindi', mode === 'rename' ? `${from} → ${to}` : empty ? `${from} kaldırıldı` : `${from} kaldırıldı, kayıtları ${to} departmanına aktarıldı`);
+}
+function deptRemoveModal(d){
+  const u = deptUsage(d), others = deptList().filter(x => x !== d);
+  if (!others.length){ toast('En az bir departman kalmalı.'); return; }
+  const busy = u.themes.length || u.tasks.length || u.mgrs.length;
+  openModal(`<h2 id="modalTitle">${esc(d)} kaldırılsın mı?</h2>
+    ${busy ? `<p style="margin:0">Bu departmana bağlı olanlar: ${[u.themes.length ? u.themes.length + ' konu (' + u.themes.map(t => esc(t.label)).join(', ') + ')' : '', u.tasks.length ? u.tasks.length + ' şikâyet kaydı (' + u.open + ' açık)' : '', u.mgrs.length ? u.mgrs.length + ' müdür (' + u.mgrs.map(m => esc(m.full_name || m.email)).join(', ') + ')' : ''].filter(Boolean).join(', ')}. Bunların hepsi seçtiğiniz departmana aktarılır.</p>
+    <label class="field" for="ddTo"><span>Aktarılacak departman</span><select id="ddTo">${others.map(x => `<option>${esc(x)}</option>`).join('')}</select></label>
+    ${u.mgrs.length ? '<p class="muted small" style="margin:0">Müdürler yeni departmanın şikâyetlerini ve yorumlarını görmeye başlar. Gerekirse Kullanıcılar bölümünden değiştirebilirsiniz.</p>' : ''}`
+    : '<p style="margin:0">Bu departmana bağlı konu, şikâyet ya da müdür yok.</p>'}
+    <div class="form-row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-close>Vazgeç</button><button type="button" class="btn danger" id="ddGo">Kaldır</button></div>`);
+  $('#ddGo').addEventListener('click', async () => {
+    const to = busy ? $('#ddTo').value : others[0];
+    $('#ddGo').disabled = true;
+    try { await flushSync(); await deptMove(d, to, 'remove', !busy); closeModal(); render(); toast(busy ? `${d} kaldırıldı, kayıtları ${to} departmanına aktarıldı.` : `${d} kaldırıldı.`); }
+    catch (e) { $('#ddGo').disabled = false; toast('Kaldırılamadı: ' + (e.message || e)); }
+  });
+}
+function deptRenameModal(d){
+  openModal(`<h2 id="modalTitle">${esc(d)} · yeni ad</h2>
+    <label class="field" for="drName"><span>Departman adı</span><input type="text" id="drName" maxlength="40" value="${esc(d)}"></label>
+    <p class="muted small" style="margin:0">Bağlı konular, şikâyet kayıtları ve müdürler yeni adla devam eder.</p>
+    <div class="form-row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-close>Vazgeç</button><button type="button" class="btn primary" id="drGo">Kaydet</button></div>`);
+  const go = async () => {
+    const to = $('#drName').value.replace(/\s+/g, ' ').trim();
+    if (!to || to === d){ closeModal(); return; }
+    if (deptExists(to) && norm(to) !== norm(d)){ toast('Bu adla bir departman zaten var. Birleştirmek için eskisini “Kaldır” ile bu departmana aktarın.'); return; }
+    $('#drGo').disabled = true;
+    try { await flushSync(); await deptMove(d, to, 'rename'); closeModal(); render(); toast('Departman adı değişti.'); }
+    catch (e) { $('#drGo').disabled = false; toast('Kaydedilemedi: ' + (e.message || e)); }
+  };
+  $('#drGo').addEventListener('click', go);
+  $('#drName').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !CLOUD_LOADED || !isAdmin()) return;
+  if (b.dataset.ddel) deptRemoveModal(b.dataset.ddel);
+  else if (b.dataset.dren) deptRenameModal(b.dataset.dren);
+});
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'deptAdd') return;
+  e.preventDefault(); if (!isAdmin()) return;
+  deptAdd($('#deptNew').value);
+});
+
 /* ============ olaylar ============ */
 function go(view){ if (!allowedView(view)) view = 'today'; UI.view = view; if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view); render(); window.scrollTo(0, 0); }
 function bindCommon(v){
@@ -4110,7 +4201,7 @@ function bindCommon(v){
       $('#dhGo').addEventListener('click', () => { S.hotels = S.hotels.filter(x => x !== h); S.reviews = S.reviews.filter(r => r.hotelId !== h.id); delete S.ai[h.id]; save(); closeModal(); render(); });
     }));
     $$('[data-suggest]', v).forEach(b => b.addEventListener('click', () => { ensureHotel(b.dataset.suggest); save(); render(); toast(`${b.dataset.suggest} eklendi. Yorumlarını yüklerken bu oteli seçin.`); }));
-    $$('[data-deptmap]', v).forEach(i => i.addEventListener('change', () => { const val = i.value.trim(); S.settings.deptMap = {...(S.settings.deptMap || {})}; if (val) S.settings.deptMap[i.dataset.deptmap] = val; else delete S.settings.deptMap[i.dataset.deptmap]; save(); toast('Kaydedildi.'); }));
+    $$('[data-deptmap]', v).forEach(i => i.addEventListener('change', () => { const val = i.value.trim(); S.settings.deptMap = {...(S.settings.deptMap || {})}; if (val) S.settings.deptMap[i.dataset.deptmap] = val; else delete S.settings.deptMap[i.dataset.deptmap]; save(); render(); toast('Kaydedildi.'); }));
     $$('[data-del-plat]', v).forEach(b => b.addEventListener('click', () => { S.platforms = (S.platforms || []).filter(c => c.k !== b.dataset.delPlat); syncPlatforms(); save(); render(); }));
     const np = $('#newPlat', v); if (np) np.addEventListener('keydown', e => { if (e.key === 'Enter') ACTIONS['add-plat'](); });
     const nh = $('#newHotel', v); if (nh) nh.addEventListener('keydown', e => { if (e.key === 'Enter') ACTIONS['add-hotel'](); });
