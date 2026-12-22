@@ -264,6 +264,8 @@ tr.click:hover td{background:color-mix(in srgb,var(--accent-soft) 45%,transparen
   .card,.kpi{break-inside:avoid;border-color:#bbb}
 }
 /* bugün, arama, ipuçları, kütüphane, rapor */
+.deptinline{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.deptinline input{min-width:170px}
 .sr-only{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .searchbtn{display:inline-flex;align-items:center;gap:6px}
 .searchbtn .ico,.qs-box .ico{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -1343,6 +1345,7 @@ function render(){
   v.innerHTML = ({today:vToday, report:vReport, overview:vOverview, compare:vCompare, platforms:vPlatforms, markets:vMarkets, depts:vDepts, tasks:vTasks, internal:vInternal, themes:vThemes, alerts:vAlerts, reviews:vReviews, data:vData})[UI.view]();
   bindCommon(v);
   addTips(v);
+  enhanceDeptSelects(v);
   (AFTER[UI.view] || (() => {}))();
 }
 function emptyState(){
@@ -3458,7 +3461,7 @@ async function copyText(txt, label){
 }
 
 /* ============ modal, toast ============ */
-function openModal(html){ $('#modalBody').innerHTML = html; $('#modal').hidden = false; const f = $('#modalBody select, #modalBody input, #modalBody button'); if (f) f.focus(); }
+function openModal(html){ $('#modalBody').innerHTML = html; $('#modal').hidden = false; enhanceDeptSelects($('#modalBody')); const f = $('#modalBody select, #modalBody input, #modalBody button'); if (f) f.focus(); }
 function closeModal(){ $('#modal').hidden = true; $('#modalBody').innerHTML = ''; importQueue.length = 0; if (askCancel){ const f = askCancel; askCancel = null; f(); } }
 let toastT;
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 4200); }
@@ -4077,14 +4080,58 @@ function deptCardHtml(){
   </div>`;
 }
 const deptExists = n => deptList().some(d => norm(d) === norm(n));
-function deptAdd(name){
+function deptAdd(name, silent){
   name = name.replace(/\s+/g, ' ').trim();
-  if (!name) return;
-  if (deptExists(name)){ toast('Bu departman zaten var.'); return; }
+  if (!name) return null;
+  if (deptExists(name)){ toast('Bu departman zaten var.'); return null; }
   S.settings.depts = [...deptList(), name];
-  save(); logAction('departman_eklendi', name); render();
+  save(); logAction('departman_eklendi', name);
+  if (silent){ toast(`${name} eklendi. Hangi konuların bu departmana gideceğini Veri ve ayarlar › Departmanlar’dan seçebilirsiniz.`); return name; }
+  render();
   toast(`${name} eklendi. Konuları aşağıdan bu departmana bağlayabilir, müdürünü Kullanıcılar bölümünden atayabilirsiniz.`);
+  return name;
 }
+/* departman seçilen listelere yönetici için “+ Yeni departman” ve “Departmanları düzenle” */
+function enhanceDeptSelects(root){
+  if (!isAdmin() || !root) return;
+  const list = deptList();
+  $$('select', root).forEach(sel => {
+    if (sel.dataset.deptx || sel.id === 'tDept' || sel.disabled || sel.closest('#deptCard')) return;
+    const vals = [...sel.options].filter(o => o.value && !o.value.startsWith('__')).map(o => o.value);
+    if (vals.length !== list.length || vals.some((v, i) => v !== list[i])) return;
+    sel.dataset.deptx = '1';
+    sel.insertAdjacentHTML('beforeend', '<option disabled>──────────</option><option value="__dnew">+ Yeni departman ekle…</option><option value="__dmanage">Departmanları düzenle…</option>');
+  });
+}
+document.addEventListener('focusin', e => { const t = e.target; if (t.matches && t.matches('select[data-deptx]') && !t.value.startsWith('__')) t.dataset.prev = t.value; });
+document.addEventListener('mousedown', e => { const t = e.target.closest && e.target.closest('select[data-deptx]'); if (t && !t.value.startsWith('__')) t.dataset.prev = t.value; }, true);
+document.addEventListener('change', e => {
+  const sel = e.target; if (!sel.matches || !sel.matches('select[data-deptx]') || !sel.value.startsWith('__')) return;
+  e.stopImmediatePropagation();
+  const back = () => { sel.value = sel.dataset.prev || [...sel.options].find(o => o.value && !o.value.startsWith('__') && !o.disabled)?.value || ''; };
+  if (sel.value === '__dmanage'){
+    back();
+    if (!$('#modal').hidden) closeModal();
+    go('data'); setTimeout(() => { const el = $('#deptCard'); if (el) el.scrollIntoView({block:'start'}); }, 60);
+    return;
+  }
+  back();
+  if (sel.nextElementSibling && sel.nextElementSibling.classList.contains('deptinline')) { sel.nextElementSibling.querySelector('input').focus(); return; }
+  sel.hidden = true;
+  sel.insertAdjacentHTML('afterend', '<span class="deptinline"><input type="text" maxlength="40" placeholder="Yeni departman adı" aria-label="Yeni departman adı"><button type="button" class="btn sm primary" data-di="ok">Ekle</button><button type="button" class="btn sm ghost" data-di="no">Vazgeç</button></span>');
+  const box = sel.nextElementSibling, inp = box.querySelector('input');
+  const close = () => { box.remove(); sel.hidden = false; sel.focus(); };
+  const ok = () => {
+    const name = deptAdd(inp.value, true); if (!name){ inp.focus(); return; }
+    $$('select[data-deptx]').forEach(x => { const sep = [...x.options].find(o => o.disabled && o.textContent.startsWith('──')); const o = document.createElement('option'); o.textContent = name; o.value = name; x.insertBefore(o, sep || null); });
+    close(); sel.value = name; sel.dataset.prev = name;
+    sel.dispatchEvent(new Event('change', {bubbles:true}));
+  };
+  box.querySelector('[data-di="ok"]').addEventListener('click', ok);
+  box.querySelector('[data-di="no"]').addEventListener('click', close);
+  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter'){ ev.preventDefault(); ok(); } else if (ev.key === 'Escape'){ ev.stopPropagation(); close(); } });
+  inp.focus();
+}, true);
 async function deptMove(from, to, mode, empty){
   // sunucu kayıtları önce: şikâyetler ve müdürler
   const r1 = await sb.from('review_tasks').update({dept:to}).eq('dept', from); if (r1.error) throw r1.error;
